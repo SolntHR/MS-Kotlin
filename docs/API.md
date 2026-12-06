@@ -2,10 +2,109 @@
 
 Todas las llamadas de la app pasan por el **API Gateway** (puerto 8090). Base URL:
 
-- Emulador sin túnel: `http://10.0.2.2:8090/`
-- Con túnel de VS Code: `https://<tu-tunel>-8090.<region>.devtunnels.ms/`
+- Túnel del equipo: `https://fjfh1k06-8090.brs.devtunnels.ms/`
+- Túnel propio (otro computador): `https://<tu-tunel>-8090.<region>.devtunnels.ms/`, creado con `devtunnel host -p 8090 --allow-anonymous` (pasos en el README).
+
+- Emulador sin túnel (backend en el mismo computador): `http://10.0.2.2:8090/`
+
+Fuera de `10.0.2.2` y `localhost`, la app exige HTTPS (`res/xml/network_security_config.xml`), por eso un celular real siempre necesita un túnel.
+
+## Microservicios y puertos
+
+La app siempre llama al Gateway (8090), que reenvía cada ruta al microservicio que corresponde. Los puertos directos sirven para Swagger, Postman o pruebas locales.
+
+| Servicio | Puerto | Rutas que atiende (vía Gateway) | Swagger |
+|---|---|---|---|
+| eureka-server | 8761 | — (panel en http://localhost:8761) | — |
+| api-gateway | 8090 | todas | — |
+| ms-usuarios | 8081 | `/usuarios/**` (incluye la recuperación de cuenta) | http://localhost:8081/swagger-ui.html |
+| ms-instalaciones | 8082 | `/regiones`, `/comunas`, `/instalaciones`, `/tipos-equipo`, `/equipos` | http://localhost:8082/swagger-ui.html |
+| ms-instrumentos | 8083 | `/instrumentos/**` | http://localhost:8083/swagger-ui.html |
+| ms-protocolo | 8084 | `/visitas`, `/protocolos`, `/tipos-prueba`, `/evidencias` | http://localhost:8084/swagger-ui.html |
 
 Los JSON usan `camelCase`. Las fechas van en ISO: `2026-11-24` y `2026-11-24T10:30:00`.
+
+## Resumen de endpoints
+
+Cada ruta nombra **sobre qué** se actúa (convención REST) y el método HTTP indica **qué acción** se hace: `GET` consulta, `POST` crea o ejecuta una acción, `PUT` reemplaza los datos, `PATCH` cambia un solo dato y `DELETE` elimina. Por eso `GET /usuarios/{id}` y `PUT /usuarios/{id}` comparten la ruta pero hacen cosas distintas. Todas se llaman a través del Gateway (8090); el detalle de cada una, con ejemplos de JSON, está en las secciones 1 a 5.
+
+### ms-usuarios (8081)
+
+| Método | Ruta | Qué hace |
+|---|---|---|
+| POST | `/usuarios/login` | Inicia sesión (contraseña cifrada en la app) |
+| POST | `/usuarios/registro` | Registro público; la cuenta queda pendiente hasta que el Jefe asigne el perfil |
+| GET | `/usuarios/preguntas` | Lista las preguntas de seguridad disponibles |
+| GET | `/usuarios` | Lista usuarios (filtros: perfil, estado, texto) |
+| GET | `/usuarios/{id}` | Ver un usuario |
+| POST | `/usuarios` | El Jefe crea una cuenta con perfil y se envía una clave temporal |
+| PUT | `/usuarios/{id}` | Editar los datos de un usuario |
+| PATCH | `/usuarios/{id}/rol` | Asignar o cambiar el perfil (con la contraseña del Jefe) |
+| PATCH | `/usuarios/{id}/activo` | Activar o desactivar una cuenta |
+| PUT | `/usuarios/{id}/contrasena` | Cambiar la contraseña (obligatorio tras la clave temporal) |
+| PUT | `/usuarios/{id}/pregunta` | Cambiar la pregunta de seguridad (con la contraseña actual) |
+| POST | `/usuarios/recuperacion/pregunta/verificar` | Recuperar cuenta: comprobar la pregunta y la respuesta |
+| POST | `/usuarios/recuperacion/pregunta` | Recuperar cuenta: nueva contraseña respondiendo la pregunta |
+| POST | `/usuarios/recuperacion/codigo` | Recuperar cuenta: enviar un código de 6 dígitos al correo personal |
+| POST | `/usuarios/recuperacion/codigo/verificar` | Recuperar cuenta: comprobar el código |
+| POST | `/usuarios/recuperacion/codigo/restablecer` | Recuperar cuenta: nueva contraseña con el código |
+
+### ms-instalaciones (8082)
+
+| Método | Ruta | Qué hace |
+|---|---|---|
+| GET | `/regiones` | Lista las regiones |
+| GET | `/regiones/{id}/comunas` | Lista las comunas de una región |
+| GET | `/comunas` | Lista las comunas (filtro opcional por región) |
+| GET | `/tipos-equipo` | Lista los tipos de equipo |
+| GET | `/tipos-equipo/{id}` | Ver un tipo de equipo |
+| GET | `/instalaciones` | Lista las instalaciones (filtro opcional por cliente) |
+| GET | `/instalaciones/{id}` | Ver una instalación |
+| GET | `/instalaciones/{id}/equipos` | Lista los equipos de una instalación |
+| POST | `/instalaciones` | Registrar una instalación (valida el cliente en ms-usuarios) |
+| PUT | `/instalaciones/{id}` | Editar una instalación |
+| GET | `/equipos` | Lista equipos (filtros: instalación, cliente, tipo) |
+| GET | `/equipos/{id}` | Ver un equipo |
+| POST | `/equipos` | Registrar un equipo (el TAG no se repite en la instalación) |
+| PUT | `/equipos/{id}` | Editar un equipo |
+
+### ms-instrumentos (8083)
+
+| Método | Ruta | Qué hace |
+|---|---|---|
+| GET | `/instrumentos` | Lista los instrumentos, del más próximo a vencer al más lejano |
+| GET | `/instrumentos/{id}` | Ver un instrumento |
+| POST | `/instrumentos` | Registrar un instrumento |
+| PUT | `/instrumentos/{id}` | Editar un instrumento |
+| GET | `/instrumentos/{id}/calibraciones` | Historial de calibraciones |
+| POST | `/instrumentos/{id}/calibraciones` | Registrar una calibración nueva |
+| GET | `/instrumentos/{id}/vigencia` | ¿Tenía calibración vigente en una fecha? (por defecto hoy) |
+
+### ms-protocolo (8084)
+
+| Método | Ruta | Qué hace |
+|---|---|---|
+| GET | `/visitas` | Visitas del usuario (todas para el Jefe, asignadas para el personal, cerradas para el cliente) |
+| GET | `/visitas/{id}` | Ver una visita |
+| POST | `/visitas` | Asignar una visita (Ingeniero o Jefe) |
+| PUT | `/visitas/{id}` | Editar una visita programada o en curso |
+| DELETE | `/visitas/{id}` | Eliminar una visita programada sin protocolos |
+| GET | `/visitas/{id}/equipos-disponibles` | Equipos que aún no tienen protocolo en la visita |
+| POST | `/visitas/{id}/recepcion` | Registrar quién recibe el acta y cerrar la visita |
+| GET | `/visitas/{id}/acta` | Ver el acta de la visita |
+| GET | `/tipos-prueba` | Lista los tipos de prueba (filtro opcional por tipo de equipo) |
+| GET | `/protocolos` | Lista protocolos (filtros: estado, equipo, visita, usuario) |
+| GET | `/protocolos/indicadores` | Cantidad por estado y días promedio hasta formalizar |
+| GET | `/protocolos/{id}` | Ver un protocolo con pruebas, mediciones, historial y fotos |
+| POST | `/protocolos` | Crear un protocolo como borrador o registrado en terreno |
+| PUT | `/protocolos/{id}` | Editar un protocolo en Borrador u Observado |
+| PATCH | `/protocolos/{id}/estado` | Formalizar, observar o anular un protocolo |
+| GET | `/protocolos/equipo/{equipoId}/historial` | Protocolos vigentes de un equipo |
+| GET | `/protocolos/equipo/{equipoId}/mediciones-anteriores` | Últimas mediciones del equipo para comparar |
+| POST | `/protocolos/{id}/evidencias` | Subir una foto (JPG, PNG o WEBP, máx. 5 MB) |
+| GET | `/protocolos/{id}/evidencias` | Lista las fotos de un protocolo |
+| GET | `/evidencias/{id}/archivo` | Descargar una foto |
+| DELETE | `/evidencias/{id}` | Quitar una foto (protocolo en Borrador u Observado) |
 
 ## Reglas comunes
 
@@ -82,7 +181,7 @@ Todas usan la contraseña `Induztek#2026`.
 
 ---
 
-## 1. Usuarios (ms-usuarios)
+## 1. Usuarios (ms-usuarios · puerto 8081)
 
 Perfiles (`rol`): `TECNICO`, `INGENIERO`, `JEFE_TECNICO`, `CLIENTE`, `SIN_ASIGNAR`.
 
@@ -100,6 +199,8 @@ Perfiles (`rol`): `TECNICO`, `INGENIERO`, `JEFE_TECNICO`, `CLIENTE`, `SIN_ASIGNA
   "telefono": "+56 9 9345 1187",
   "activo": true,
   "tieneContrasena": true,
+  "debeCambiarContrasena": false,
+  "preguntaSeguridad": "¿En qué ciudad nacieron tus padres?",
   "giro": null,
   "contactoNombre": null,
   "contactoCargo": null
@@ -108,7 +209,9 @@ Perfiles (`rol`): `TECNICO`, `INGENIERO`, `JEFE_TECNICO`, `CLIENTE`, `SIN_ASIGNA
 
 - `correo`: correo de acceso, lo genera el servidor (inicial del nombre + primer apellido).
 - `correoPersonal`: adonde llegan los códigos.
-- `tieneContrasena`: `false` mientras la cuenta no se active.
+- `tieneContrasena`: `false` mientras la cuenta no tenga clave (registro pendiente de perfil).
+- `preguntaSeguridad`: solo el texto de la pregunta (la respuesta nunca se devuelve); `null` si la cuenta no tiene.
+- `debeCambiarContrasena`: `true` mientras la cuenta use la clave temporal enviada al correo. La app no deja entrar al menú hasta cambiarla con `PUT /usuarios/{id}/contrasena`.
 
 ### POST `/usuarios/login`
 
@@ -143,7 +246,7 @@ No lleva contraseña: la cuenta queda pendiente hasta que el Jefe asigne un perf
   "id": 12,
   "correoInterno": "vmunoz@induztek.ejemplo",
   "estado": "PENDIENTE_ASIGNACION_ROL",
-  "mensaje": "Tu cuenta quedó pendiente. Cuando el Jefe técnico te asigne un perfil, recibirás en vale.munoz@gmail.com un código para crear tu contraseña."
+  "mensaje": "Tu cuenta quedó pendiente. Cuando el Jefe técnico te asigne un perfil, recibirás en vale.munoz@gmail.com una clave temporal para tu primer inicio de sesión."
 }
 ```
 
@@ -187,7 +290,7 @@ No lleva contraseña: la cuenta queda pendiente hasta que el Jefe asigne un perf
 ```
 
 - `preguntaSeguridad` y `respuestaSeguridad` son opcionales: el Jefe puede dejarlas en `null`. Sin pregunta, la persona recupera su cuenta solo por código al correo.
-- 201: devuelve el usuario con `"correo": "projas@induztek.ejemplo"` y `"tieneContrasena": false`. Además se envía un código de activación al correo personal.
+- 201: devuelve el usuario con `"correo": "projas@induztek.ejemplo"` `"tieneContrasena": true` y `"debeCambiarContrasena": true`. Además se envía una clave temporal al correo personal.
 - 400 si `rol` es `SIN_ASIGNAR`. 409 si hay duplicado.
 
 ### PUT `/usuarios/{id}`
@@ -210,7 +313,7 @@ No lleva contraseña: la cuenta queda pendiente hasta que el Jefe asigne un perf
 - 403 si `jefeId` no es un jefe técnico activo.
 - 400 si intenta cambiar su propio perfil, si el perfil es SIN_ASIGNAR o si intenta pasar personal a cliente o al revés (una cuenta pendiente sí puede quedar como CLIENTE).
 
-Si la cuenta estaba en `SIN_ASIGNAR` y no tiene contraseña, se envía el código de activación (vence en 24 horas) al correo personal.
+Si la cuenta estaba en `SIN_ASIGNAR` y no tiene contraseña, se genera una clave temporal, se envía al correo personal y la cuenta queda con `debeCambiarContrasena: true`.
 
 ### PATCH `/usuarios/{id}/activo`
 
@@ -228,9 +331,22 @@ Si la cuenta estaba en `SIN_ASIGNAR` y no tiene contraseña, se envía el códig
 { "actual": "<hash actual>", "nueva": "<hash nuevo>" }
 ```
 
-204. 401 si la actual no coincide. 400 si la nueva es igual a la actual.
+204. 401 si la actual no coincide. 400 si la nueva es igual a la actual. Al cambiarla, `debeCambiarContrasena` vuelve a `false`.
 
-## 2. Recuperar o activar la cuenta
+### PUT `/usuarios/{id}/pregunta`
+
+Cambia la pregunta y la respuesta de seguridad desde Editar perfil. `contrasena` es la contraseña actual, cifrada igual que en el login.
+
+```json
+{ "contrasena": "<hash actual>", "pregunta": "¿Cuál es tu comida favorita?", "respuesta": "porotos" }
+```
+
+- 200: devuelve el usuario con la nueva `preguntaSeguridad`. La respuesta se guarda con sal + SHA-256, nunca en texto plano.
+- 401 "La contraseña no es correcta".
+- 400 si la pregunta no está en `/usuarios/preguntas` o falta la respuesta.
+- 429 tras 5 intentos fallidos en 15 minutos.
+
+## 2. Recuperar la cuenta (ms-usuarios · puerto 8081)
 
 En `correo` se puede enviar el correo de acceso o el personal. La `nuevaContrasena` se cifra **con el correo de acceso**.
 
@@ -291,9 +407,9 @@ En los dos métodos `correo` es el **correo de acceso** (el del login), porque l
 
 - El código queda usado.
 - Tras 5 códigos incorrectos hay que pedir uno nuevo.
-- Este mismo endpoint activa una cuenta nueva con el código de activación.
+- Si la cuenta aún tenía la clave temporal, al restablecerla queda `debeCambiarContrasena: false`.
 
-## 3. Instalaciones y equipos (ms-instalaciones)
+## 3. Instalaciones y equipos (ms-instalaciones · puerto 8082)
 
 | Método | Ruta | Respuesta |
 |---|---|---|
@@ -333,7 +449,7 @@ La respuesta agrega `id`, `clienteNombre`, `comunaNombre` y `regionNombre`. El `
 
 La respuesta agrega `id`, `instalacionNombre`, `clienteId`, `tipoEquipoNombre` y `clasificacion`. El TAG se guarda en mayúsculas.
 
-## 4. Instrumentos (ms-instrumentos)
+## 4. Instrumentos (ms-instrumentos · puerto 8083)
 
 | Método | Ruta | Respuesta |
 |---|---|---|
@@ -369,7 +485,7 @@ Los valores de `estado` son `VIGENTE`, `POR_VENCER` (30 días o menos), `VENCIDA
 { "fechaCalibracion": "2026-11-20", "fechaVencimiento": "2027-11-20", "certificado": "CERT-2026-118" }
 ```
 
-## 5. Visitas, protocolos y evidencias (ms-protocolo)
+## 5. Visitas, protocolos y evidencias (ms-protocolo · puerto 8084)
 
 Quien hace la acción va como `usuarioId`: en el cuerpo o en la URL (`?usuarioId=`). El servidor revisa su perfil en ms-usuarios.
 

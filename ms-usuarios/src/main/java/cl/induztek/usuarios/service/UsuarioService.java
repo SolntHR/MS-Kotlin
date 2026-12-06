@@ -30,10 +30,11 @@ public class UsuarioService {
     static final String CREDENCIALES_INVALIDAS = "Correo o contraseña incorrectos";
     static final int MAXIMO_LOGIN = 10;
     static final int MAXIMO_REGISTRO = 5;
+    static final int MAXIMO_CAMBIO_PREGUNTA = 5;
 
     private final UsuarioRepository usuarioRepository;
     private final HashService hashService;
-    private final CodigoService codigoService;
+    private final CorreoService correoService;
     private final GeneradorCorreo generadorCorreo;
     private final LimiteIntentos limiteIntentos;
 
@@ -81,7 +82,7 @@ public class UsuarioService {
         Usuario guardado = usuarioRepository.save(usuario);
         return new RegistroResponse(guardado.getId(), guardado.getCorreo(), "PENDIENTE_ASIGNACION_ROL",
                 "Tu cuenta quedó pendiente. Cuando el Jefe técnico te asigne un perfil, recibirás en "
-                        + correoPersonal + " un código para crear tu contraseña.");
+                        + correoPersonal + " una clave temporal para tu primer inicio de sesión.");
     }
 
     @Transactional
@@ -95,8 +96,9 @@ public class UsuarioService {
         usuario.setGiro(textoOpcional(request.giro()));
         usuario.setContactoNombre(textoOpcional(request.contactoNombre()));
         usuario.setContactoCargo(textoOpcional(request.contactoCargo()));
+        String claveTemporal = asignarClaveTemporal(usuario);
         Usuario guardado = usuarioRepository.save(usuario);
-        codigoService.enviarActivacion(guardado);
+        enviarClaveTemporal(guardado, claveTemporal);
         return UsuarioResponse.desde(guardado);
     }
 
@@ -135,9 +137,10 @@ public class UsuarioService {
             throw new SolicitudInvalidaException("El personal y los clientes no pueden intercambiar perfiles");
         }
         usuario.setRol(rol);
+        String claveTemporal = estabaPendiente && !usuario.tieneContrasena() ? asignarClaveTemporal(usuario) : null;
         Usuario guardado = usuarioRepository.save(usuario);
-        if (estabaPendiente && !guardado.tieneContrasena()) {
-            codigoService.enviarActivacion(guardado);
+        if (claveTemporal != null) {
+            enviarClaveTemporal(guardado, claveTemporal);
         }
         return UsuarioResponse.desde(guardado);
     }
@@ -162,6 +165,22 @@ public class UsuarioService {
         usuarioRepository.save(usuario);
     }
 
+    @Transactional
+    public UsuarioResponse cambiarPregunta(Long id, String contrasena, String pregunta, String respuesta) {
+        String identidad = String.valueOf(id);
+        limiteIntentos.verificar("cambiar-pregunta", identidad, MAXIMO_CAMBIO_PREGUNTA);
+        Usuario usuario = buscarPorId(id);
+        if (!hashService.coincide(contrasena, usuario.getPasswordSal(), usuario.getPasswordHash())) {
+            throw new CredencialesInvalidasException("La contraseña no es correcta");
+        }
+        if (!PreguntasSeguridad.esValida(pregunta)) {
+            throw new SolicitudInvalidaException("Elige una de las preguntas de seguridad disponibles");
+        }
+        asignarRespuesta(usuario, pregunta, respuesta);
+        limiteIntentos.reiniciar("cambiar-pregunta", identidad);
+        return UsuarioResponse.desde(usuarioRepository.save(usuario));
+    }
+
     public List<String> preguntasSeguridad() {
         return PreguntasSeguridad.LISTA;
     }
@@ -170,6 +189,19 @@ public class UsuarioService {
         String sal = hashService.generarSal();
         usuario.setPasswordSal(sal);
         usuario.setPasswordHash(hashService.hash(contrasena, sal));
+        usuario.setDebeCambiarContrasena(false);
+    }
+
+    private String asignarClaveTemporal(Usuario usuario) {
+        String claveTemporal = hashService.generarClaveTemporal();
+        asignarContrasena(usuario, hashService.hashCliente(usuario.getCorreo(), claveTemporal));
+        usuario.setDebeCambiarContrasena(true);
+        return claveTemporal;
+    }
+
+    private void enviarClaveTemporal(Usuario usuario, String claveTemporal) {
+        correoService.enviarClaveTemporal(usuario.getCorreoPersonal(), usuario.getNombre(), usuario.getCorreo(),
+                claveTemporal);
     }
 
     private Usuario nuevoUsuario(Rol rol, String nombre, String rutIngresado, String correoPersonal, String telefono,

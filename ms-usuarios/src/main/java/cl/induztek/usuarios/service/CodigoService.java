@@ -38,13 +38,6 @@ public class CodigoService {
         correoService.enviarCodigoRecuperacion(usuario.getCorreoPersonal(), usuario.getNombre(), codigo);
     }
 
-    @Transactional
-    public void enviarActivacion(Usuario usuario) {
-        String codigo = generar(usuario, LocalDateTime.now(reloj).plusHours(HORAS_ACTIVACION));
-        correoService.enviarCodigoActivacion(usuario.getCorreoPersonal(), usuario.getNombre(), usuario.getCorreo(),
-                codigo);
-    }
-
     private String generar(Usuario usuario, LocalDateTime expiraEn) {
         codigoRepository.findByUsuarioAndUsadoFalse(usuario).forEach(anterior -> {
             anterior.setUsado(true);

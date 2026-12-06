@@ -33,15 +33,16 @@ public class CorreoService {
         return enviado;
     }
 
-    public boolean enviarCodigoActivacion(String destino, String nombre, String correoAcceso, String codigo) {
+    public boolean enviarClaveTemporal(String destino, String nombre, String correoAcceso, String claveTemporal) {
         String texto = "Hola " + nombre + ",\n\n"
-                + "Tu cuenta de Induztek Protocolos ya tiene un perfil asignado.\n"
+                + "Tu cuenta de Induztek Protocolos ya está lista.\n"
                 + "Tu correo de acceso es: " + correoAcceso + "\n"
-                + "Tu código para crear tu contraseña es: " + codigo + "\n\n"
-                + "En la app elige \"Recuperar contraseña\" > \"Por correo\" e ingresa este código. Vence en 24 horas.";
-        boolean enviado = enviar(destino, "Activa tu cuenta de Induztek Protocolos", texto);
+                + "Tu clave temporal es: " + claveTemporal + "\n\n"
+                + "Ingresa a la app con estos datos. En tu primer inicio de sesión se te pedirá crear una contraseña "
+                + "nueva y la clave temporal dejará de funcionar.";
+        boolean enviado = enviar(destino, "Tu clave temporal de Induztek Protocolos", texto);
         if (!enviado) {
-            log.warn("Correo de activación no enviado a {}.", destino);
+            log.warn("Correo con la clave temporal no enviado a {}.", destino);
         }
         return enviado;
     }

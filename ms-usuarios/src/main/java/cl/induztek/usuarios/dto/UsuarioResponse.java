@@ -13,6 +13,8 @@ public record UsuarioResponse(
         String telefono,
         boolean activo,
         boolean tieneContrasena,
+        boolean debeCambiarContrasena,
+        String preguntaSeguridad,
         String giro,
         String contactoNombre,
         String contactoCargo) {
@@ -29,6 +31,8 @@ public record UsuarioResponse(
                 usuario.getTelefono(),
                 usuario.isActivo(),
                 usuario.tieneContrasena(),
+                usuario.isDebeCambiarContrasena(),
+                usuario.getPreguntaSeguridad(),
                 usuario.getGiro(),
                 usuario.getContactoNombre(),
                 usuario.getContactoCargo());

@@ -66,7 +66,7 @@ mvnw spring-boot:run
 ```
  
 - Panel de Eureka: http://localhost:8761 (los cinco servicios deben aparecer **UP**).
-- Punto de entrada único: http://localhost:8090 (desde el emulador Android: http://10.0.2.2:8090).
+- Punto de entrada único: http://localhost:8090. Desde el **emulador** de Android, sin túnel: `http://10.0.2.2:8090/` (la app permite HTTP solo hacia esa dirección). Desde un **celular real** se usa el túnel HTTPS (ver abajo).
 - **Swagger** de cada microservicio: `http://localhost:<puerto>/swagger-ui.html`.
 - Todos los endpoints con ejemplos de JSON para Retrofit: [`docs/API.md`](docs/API.md).
 ### Conectar la app desde un celular
@@ -79,7 +79,27 @@ devtunnel user login -g
 devtunnel host induztek-eq014
 ```
 
-La URL (`https://fjfh1k06-8090.brs.devtunnels.ms/`) es siempre la misma, en cualquier computador, mientras se inicie sesión con la cuenta que creó el túnel.
+La URL (`https://fjfh1k06-8090.brs.devtunnels.ms/`) es siempre la misma, en cualquier computador, mientras se inicie sesión con la cuenta que creó el túnel. El túnel permite acceso anónimo, así que cualquier celular con la app puede usarlo mientras esté encendido.
+
+### Probar en otro computador (evaluador)
+
+El túnel `induztek-eq014` solo puede encenderlo la cuenta que lo creó. Para probar todo en otro computador, después de levantar los servicios se crea un túnel propio:
+
+```
+winget install Microsoft.devtunnel
+devtunnel user login
+devtunnel host -p 8090 --allow-anonymous
+```
+
+`devtunnel user login` acepta una cuenta Microsoft; con `devtunnel user login -g` se usa una de GitHub. El último comando muestra una línea como `Connect via browser: https://abc123x-8090.brs.devtunnels.ms`. Esa URL se copia en `URL_GATEWAY`, en `app/src/main/java/com/example/appprotocolos_eq014/data/remote/RetrofitClient.kt`, **terminada en `/`**:
+
+```kotlin
+const val URL_GATEWAY = "https://abc123x-8090.brs.devtunnels.ms/"
+```
+
+Luego se ejecuta la app desde Android Studio con **Run ▶**, en un emulador o en un celular. El túnel es temporal: mientras la ventana de `devtunnel host` siga abierta, la URL no cambia. Si se cierra, la próxima vez entrega otra URL y hay que volver a copiarla.
+
+`--allow-anonymous` es necesario porque la app no inicia sesión en el túnel; sin esa opción, las llamadas de la app no llegan al Gateway.
 
 ## Variables de entorno
  
@@ -98,13 +118,13 @@ Todas son opcionales; los valores por defecto sirven para ejecutar en local.
  
 ms-usuarios envía dos correos al **correo personal** del usuario:
  
-- **Activación**: cuando el jefe técnico crea una cuenta o asigna perfil a una cuenta pendiente. Incluye el correo de acceso y un código para crear la contraseña (vence en 24 horas).
+- **Clave temporal**: cuando el jefe técnico crea una cuenta o asigna perfil a una cuenta pendiente. Incluye el correo de acceso y una clave temporal; en el primer inicio de sesión la app obliga a cambiarla antes de entrar al menú.
 - **Recuperación**: código de 6 dígitos para restablecer la contraseña (vence en 10 minutos, máximo 5 intentos).
 Para Gmail se usa una **contraseña de aplicación** (requiere verificación en 2 pasos):
  
 ```powershell
-$env:MAIL_USERNAME="cuenta@gmail.com"
-$env:MAIL_PASSWORD="clavedeaplicacion"
+$env:MAIL_USERNAME="protocolosinduztek@gmail.com"
+$env:MAIL_PASSWORD="<contraseña de aplicación entregada en el comentario de la entrega>"
 .\mvnw spring-boot:run
 ```
  

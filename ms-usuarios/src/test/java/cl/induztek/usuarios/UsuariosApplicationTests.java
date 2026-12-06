@@ -17,12 +17,12 @@ import org.springframework.transaction.annotation.Transactional;
 import cl.induztek.usuarios.dto.LoginRequest;
 import cl.induztek.usuarios.dto.RegistroRequest;
 import cl.induztek.usuarios.dto.RegistroResponse;
+import cl.induztek.usuarios.dto.UsuarioResponse;
 import cl.induztek.usuarios.exception.CredencialesInvalidasException;
 import cl.induztek.usuarios.model.Rol;
 import cl.induztek.usuarios.repository.UsuarioRepository;
 import cl.induztek.usuarios.service.CorreoService;
 import cl.induztek.usuarios.service.HashService;
-import cl.induztek.usuarios.service.RecuperacionService;
 import cl.induztek.usuarios.service.UsuarioService;
 
 @SpringBootTest
@@ -37,9 +37,6 @@ class UsuariosApplicationTests {
     @Autowired
     private HashService hashService;
 
-    @Autowired
-    private RecuperacionService recuperacionService;
-
     @MockitoBean
     private CorreoService correoService;
 
@@ -50,6 +47,7 @@ class UsuariosApplicationTests {
                 .allSatisfy(u -> {
                     assertThat(u.getPasswordHash()).hasSize(64).isNotEqualTo("123456");
                     assertThat(u.getCorreoPersonal()).isEqualTo(u.getCorreo());
+                    assertThat(u.isDebeCambiarContrasena()).isFalse();
                 });
     }
 
@@ -67,7 +65,7 @@ class UsuariosApplicationTests {
 
     @Test
     @Transactional
-    void registroAsignacionDeRolYActivacionDeLaCuenta() {
+    void registroAsignacionDeRolClaveTemporalYCambioObligatorio() {
         RegistroResponse registro = usuarioService.registrar(new RegistroRequest("Valentina Muñoz Pérez",
                 "11.111.111-1", "vale.munoz@gmail.com", "+56 9 5555 6666", "¿Cuál es tu comida favorita?", "sushi"));
         String correoAcceso = registro.correoInterno();
@@ -80,10 +78,19 @@ class UsuariosApplicationTests {
         usuarioService.cambiarRol(registro.id(), Rol.TECNICO, jefeId,
                 hashService.hashCliente("respinoza@induztek.ejemplo", "Induztek#2026"));
 
-        ArgumentCaptor<String> codigo = ArgumentCaptor.forClass(String.class);
-        verify(correoService).enviarCodigoActivacion(eq("vale.munoz@gmail.com"), anyString(), eq(correoAcceso),
-                codigo.capture());
-        recuperacionService.restablecerConCodigo(correoAcceso, codigo.getValue(), contrasena);
-        assertThat(usuarioService.login(new LoginRequest(correoAcceso, contrasena)).rolCodigo()).isEqualTo("TECNICO");
+        ArgumentCaptor<String> claveTemporal = ArgumentCaptor.forClass(String.class);
+        verify(correoService).enviarClaveTemporal(eq("vale.munoz@gmail.com"), anyString(), eq(correoAcceso),
+                claveTemporal.capture());
+        String temporal = hashService.hashCliente(correoAcceso, claveTemporal.getValue());
+        UsuarioResponse primerIngreso = usuarioService.login(new LoginRequest(correoAcceso, temporal));
+        assertThat(primerIngreso.debeCambiarContrasena()).isTrue();
+
+        usuarioService.cambiarContrasena(registro.id(), temporal, contrasena);
+
+        UsuarioResponse segundoIngreso = usuarioService.login(new LoginRequest(correoAcceso, contrasena));
+        assertThat(segundoIngreso.rolCodigo()).isEqualTo("TECNICO");
+        assertThat(segundoIngreso.debeCambiarContrasena()).isFalse();
+        assertThatThrownBy(() -> usuarioService.login(new LoginRequest(correoAcceso, temporal)))
+                .isInstanceOf(CredencialesInvalidasException.class);
     }
 }

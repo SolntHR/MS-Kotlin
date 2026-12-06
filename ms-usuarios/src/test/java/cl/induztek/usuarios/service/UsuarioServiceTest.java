@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -47,7 +48,7 @@ class UsuarioServiceTest {
     private UsuarioRepository usuarioRepository;
 
     @Mock
-    private CodigoService codigoService;
+    private CorreoService correoService;
 
     @Spy
     private HashService hashService = new HashService();
@@ -61,7 +62,7 @@ class UsuarioServiceTest {
     @BeforeEach
     void preparar() {
         Clock reloj = Clock.fixed(Instant.parse("2026-11-24T12:00:00Z"), ZoneOffset.UTC);
-        usuarioService = new UsuarioService(usuarioRepository, hashService, codigoService,
+        usuarioService = new UsuarioService(usuarioRepository, hashService, correoService,
                 new GeneradorCorreo(usuarioRepository, "induztek.ejemplo"), new LimiteIntentos(reloj));
         matias = Usuario.builder().id(1L).rol(Rol.TECNICO).rut("17.284.519-3").nombre("Matías Godoy Herrera")
                 .correo("mgodoy@induztek.ejemplo").correoPersonal("matias.godoy@gmail.com")
@@ -164,7 +165,8 @@ class UsuarioServiceTest {
         assertThat(guardado.getValue().getNombre()).isEqualTo("Ana Torres Soto");
         assertThat(guardado.getValue().getRut()).isEqualTo("15.906.334-8");
         assertThat(guardado.getValue().tieneContrasena()).isFalse();
-        verify(codigoService, never()).enviarActivacion(any());
+        assertThat(respuesta.mensaje()).contains("clave temporal");
+        verify(correoService, never()).enviarClaveTemporal(anyString(), anyString(), anyString(), anyString());
     }
 
     @Test
@@ -202,7 +204,7 @@ class UsuarioServiceTest {
     }
 
     @Test
-    void elJefeCreaUnaCuentaConRolYSeEnviaElCodigoDeActivacion() {
+    void elJefeCreaUnaCuentaConRolYSeEnviaUnaClaveTemporalQueDebeCambiarse() {
         when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> {
             Usuario u = inv.getArgument(0);
             u.setId(12L);
@@ -215,9 +217,17 @@ class UsuarioServiceTest {
         assertThat(respuesta.rolCodigo()).isEqualTo("INGENIERO");
         assertThat(respuesta.correo()).isEqualTo("projas@induztek.ejemplo");
         assertThat(respuesta.correoPersonal()).isEqualTo("pedro.rojas@gmail.com");
-        assertThat(respuesta.tieneContrasena()).isFalse();
+        assertThat(respuesta.tieneContrasena()).isTrue();
+        assertThat(respuesta.debeCambiarContrasena()).isTrue();
         assertThat(respuesta.giro()).isNull();
-        verify(codigoService).enviarActivacion(any(Usuario.class));
+        ArgumentCaptor<String> clave = ArgumentCaptor.forClass(String.class);
+        verify(correoService).enviarClaveTemporal(eq("pedro.rojas@gmail.com"), eq("Pedro Rojas"),
+                eq("projas@induztek.ejemplo"), clave.capture());
+        ArgumentCaptor<Usuario> guardado = ArgumentCaptor.forClass(Usuario.class);
+        verify(usuarioRepository).save(guardado.capture());
+        String claveCifradaEnLaApp = hashService.hashCliente("projas@induztek.ejemplo", clave.getValue());
+        assertThat(hashService.coincide(claveCifradaEnLaApp, guardado.getValue().getPasswordSal(),
+                guardado.getValue().getPasswordHash())).isTrue();
     }
 
     @Test
@@ -286,11 +296,12 @@ class UsuarioServiceTest {
 
         assertThat(usuarioService.cambiarRol(1L, Rol.INGENIERO, 7L, "clave-jefe").rolCodigo()).isEqualTo("INGENIERO");
         assertThat(usuarioService.cambiarActivo(1L, false).activo()).isFalse();
-        verify(codigoService, never()).enviarActivacion(any());
+        assertThat(matias.isDebeCambiarContrasena()).isFalse();
+        verify(correoService, never()).enviarClaveTemporal(anyString(), anyString(), anyString(), anyString());
     }
 
     @Test
-    void asignarRolAUnaCuentaPendienteEnviaElCodigoDeActivacion() {
+    void asignarRolAUnaCuentaPendienteEnviaUnaClaveTemporal() {
         matias.setRol(Rol.SIN_ASIGNAR);
         matias.setPasswordHash(null);
         matias.setPasswordSal(null);
@@ -298,9 +309,13 @@ class UsuarioServiceTest {
         when(usuarioRepository.findById(7L)).thenReturn(Optional.of(ricardo));
         when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        assertThat(usuarioService.cambiarRol(1L, Rol.TECNICO, 7L, "clave-jefe").rolCodigo()).isEqualTo("TECNICO");
+        UsuarioResponse respuesta = usuarioService.cambiarRol(1L, Rol.TECNICO, 7L, "clave-jefe");
 
-        verify(codigoService).enviarActivacion(matias);
+        assertThat(respuesta.rolCodigo()).isEqualTo("TECNICO");
+        assertThat(respuesta.debeCambiarContrasena()).isTrue();
+        assertThat(matias.tieneContrasena()).isTrue();
+        verify(correoService).enviarClaveTemporal(eq("matias.godoy@gmail.com"), eq("Matías Godoy Herrera"),
+                eq("mgodoy@induztek.ejemplo"), anyString());
     }
 
     @Test
@@ -325,7 +340,8 @@ class UsuarioServiceTest {
     }
 
     @Test
-    void cambiarContrasenaExigeLaActualYUnaDistinta() {
+    void cambiarContrasenaExigeLaActualYUnaDistintaYQuitaLaClaveTemporal() {
+        matias.setDebeCambiarContrasena(true);
         when(usuarioRepository.findById(1L)).thenReturn(Optional.of(matias));
 
         assertThatThrownBy(() -> usuarioService.cambiarContrasena(1L, "malas", "nueva123"))
@@ -336,6 +352,46 @@ class UsuarioServiceTest {
         usuarioService.cambiarContrasena(1L, "123456", "nueva123");
 
         assertThat(hashService.coincide("nueva123", matias.getPasswordSal(), matias.getPasswordHash())).isTrue();
+        assertThat(matias.isDebeCambiarContrasena()).isFalse();
+    }
+
+    @Test
+    void loginInformaSiDebeCambiarLaClaveTemporal() {
+        matias.setDebeCambiarContrasena(true);
+        when(usuarioRepository.findByCorreoIgnoreCase("mgodoy@induztek.ejemplo")).thenReturn(Optional.of(matias));
+
+        UsuarioResponse respuesta = usuarioService.login(new LoginRequest("mgodoy@induztek.ejemplo", "123456"));
+
+        assertThat(respuesta.debeCambiarContrasena()).isTrue();
+    }
+
+    @Test
+    void cambiarPreguntaExigeLaContrasenaYUnaPreguntaDeLaLista() {
+        when(usuarioRepository.findById(1L)).thenReturn(Optional.of(matias));
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        assertThatThrownBy(() -> usuarioService.cambiarPregunta(1L, "otra", PREGUNTA, "porotos"))
+                .isInstanceOf(CredencialesInvalidasException.class).hasMessage("La contraseña no es correcta");
+        assertThatThrownBy(() -> usuarioService.cambiarPregunta(1L, "123456", "¿Color favorito?", "azul"))
+                .isInstanceOf(SolicitudInvalidaException.class);
+
+        UsuarioResponse respuesta = usuarioService.cambiarPregunta(1L, "123456", PREGUNTA, " Porotos ");
+
+        assertThat(respuesta.preguntaSeguridad()).isEqualTo(PREGUNTA);
+        assertThat(hashService.coincide("porotos", matias.getRespuestaSal(), matias.getRespuestaHash())).isTrue();
+    }
+
+    @Test
+    void cambiarPreguntaSeBloqueaTrasCincoContrasenasIncorrectas() {
+        when(usuarioRepository.findById(1L)).thenReturn(Optional.of(matias));
+        for (int i = 0; i < 5; i++) {
+            assertThatThrownBy(() -> usuarioService.cambiarPregunta(1L, "otra", PREGUNTA, "porotos"))
+                    .isInstanceOf(CredencialesInvalidasException.class);
+        }
+
+        assertThatThrownBy(() -> usuarioService.cambiarPregunta(1L, "123456", PREGUNTA, "porotos"))
+                .isInstanceOf(DemasiadosIntentosException.class);
+        verify(usuarioRepository, never()).save(any());
     }
 
     @Test

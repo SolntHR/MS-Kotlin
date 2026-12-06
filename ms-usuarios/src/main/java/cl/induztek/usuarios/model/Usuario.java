@@ -2,6 +2,8 @@ package cl.induztek.usuarios.model;
 
 import java.time.LocalDateTime;
 
+import org.hibernate.annotations.ColumnDefault;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -57,6 +59,10 @@ public class Usuario {
 
     @Column(nullable = false)
     private boolean activo;
+
+    @ColumnDefault("false")
+    @Column(name = "debe_cambiar_contrasena", nullable = false)
+    private boolean debeCambiarContrasena;
 
     @Column(length = 100)
     private String giro;

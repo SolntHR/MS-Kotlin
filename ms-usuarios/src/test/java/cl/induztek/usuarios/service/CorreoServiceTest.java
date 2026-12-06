@@ -35,16 +35,18 @@ class CorreoServiceTest {
     }
 
     @Test
-    void enviaElCodigoDeActivacionConElCorreoDeAcceso() {
+    void enviaLaClaveTemporalConElCorreoDeAcceso() {
         when(proveedor.getIfAvailable()).thenReturn(enviador);
 
-        assertThat(correoService.enviarCodigoActivacion("ana@gmail.com", "Ana", "atorres@induztek.ejemplo", "654321"))
+        assertThat(correoService.enviarClaveTemporal("ana@gmail.com", "Ana", "atorres@induztek.ejemplo", "Kp7#mX4qR2"))
                 .isTrue();
 
         ArgumentCaptor<SimpleMailMessage> mensaje = ArgumentCaptor.forClass(SimpleMailMessage.class);
         verify(enviador).send(mensaje.capture());
         assertThat(mensaje.getValue().getTo()).containsExactly("ana@gmail.com");
-        assertThat(mensaje.getValue().getText()).contains("atorres@induztek.ejemplo").contains("654321");
+        assertThat(mensaje.getValue().getSubject()).contains("clave temporal");
+        assertThat(mensaje.getValue().getText()).contains("atorres@induztek.ejemplo").contains("Kp7#mX4qR2")
+                .contains("primer inicio de sesión");
     }
 
     @Test
@@ -59,6 +61,6 @@ class CorreoServiceTest {
         when(proveedor.getIfAvailable()).thenReturn(enviador);
         doThrow(new MailSendException("sin conexión")).when(enviador).send(any(SimpleMailMessage.class));
 
-        assertThat(correoService.enviarCodigoActivacion("a@b.cl", "Ana", "ana@induztek.ejemplo", "x")).isFalse();
+        assertThat(correoService.enviarClaveTemporal("a@b.cl", "Ana", "ana@induztek.ejemplo", "x")).isFalse();
     }
 }

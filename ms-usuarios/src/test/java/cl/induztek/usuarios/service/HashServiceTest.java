@@ -59,4 +59,12 @@ class HashServiceTest {
         assertThat(hashService.generarCodigo()).matches("\\d{6}");
         assertThat(hashService.generarSal()).hasSize(32);
     }
+
+    @Test
+    void laClaveTemporalTieneDiezCaracteresConMayusculaMinusculaNumeroYSimbolo() {
+        String clave = hashService.generarClaveTemporal();
+
+        assertThat(clave).matches("^(?=.*[A-Z])(?=.*[a-z])(?=.*\\d)(?=.*[#$%*+-])[A-HJ-NP-Za-km-np-z2-9#$%*+-]{10}$");
+        assertThat(hashService.generarClaveTemporal()).isNotEqualTo(clave);
+    }
 }

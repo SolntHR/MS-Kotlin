@@ -1,6 +1,7 @@
 package cl.induztek.usuarios.controller;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -39,7 +40,7 @@ class UsuarioControllerTest {
 
     private final UsuarioResponse matias = new UsuarioResponse(1L, "TECNICO", "Técnico de terreno", "17.284.519-3",
             "Matías Godoy Herrera", "mgodoy@induztek.ejemplo", "matias.godoy@gmail.com", "+56 9 8123 4567", true, true,
-            null, null, null);
+            false, "¿Cuál es el nombre de tu primera mascota?", null, null, null);
 
     @BeforeEach
     void preparar() {
@@ -154,7 +155,8 @@ class UsuarioControllerTest {
         mockMvc.perform(post("/usuarios").contentType(MediaType.APPLICATION_JSON).content(cuerpo))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.correoPersonal").value("matias.godoy@gmail.com"))
-                .andExpect(jsonPath("$.tieneContrasena").value(true));
+                .andExpect(jsonPath("$.tieneContrasena").value(true))
+                .andExpect(jsonPath("$.debeCambiarContrasena").value(false));
         mockMvc.perform(post("/usuarios").contentType(MediaType.APPLICATION_JSON).content(cuerpo))
                 .andExpect(status().isConflict());
     }
@@ -179,6 +181,21 @@ class UsuarioControllerTest {
                 .content("{\"actual\":\"123456\",\"nueva\":\"ebf37cea11e6aaeaa21dcc80cfc2e18ae66653e9f1100bcd9e8a7af933236d6b\"}"))
                 .andExpect(status().isNoContent());
         verify(usuarioService).cambiarContrasena(1L, "123456", "ebf37cea11e6aaeaa21dcc80cfc2e18ae66653e9f1100bcd9e8a7af933236d6b");
+    }
+
+    @Test
+    void cambiarPreguntaRespondeElUsuarioYValidaLosCampos() throws Exception {
+        when(usuarioService.cambiarPregunta(eq(1L), eq("hash-actual"), anyString(), eq("pizza")))
+                .thenReturn(matias);
+
+        mockMvc.perform(put("/usuarios/1/pregunta").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"contrasena\":\"hash-actual\",\"pregunta\":\"¿Cuál es tu comida favorita?\","
+                        + "\"respuesta\":\"pizza\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.preguntaSeguridad").value("¿Cuál es el nombre de tu primera mascota?"));
+        mockMvc.perform(put("/usuarios/1/pregunta").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"contrasena\":\"hash-actual\",\"pregunta\":\"¿Cuál es tu comida favorita?\"}"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

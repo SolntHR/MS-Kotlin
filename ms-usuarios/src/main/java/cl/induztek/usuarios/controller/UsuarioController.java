@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 import cl.induztek.usuarios.dto.ActualizarUsuarioRequest;
 import cl.induztek.usuarios.dto.CambiarActivoRequest;
 import cl.induztek.usuarios.dto.CambiarContrasenaRequest;
+import cl.induztek.usuarios.dto.CambiarPreguntaRequest;
 import cl.induztek.usuarios.dto.CambiarRolRequest;
 import cl.induztek.usuarios.dto.CrearUsuarioRequest;
 import cl.induztek.usuarios.dto.LoginRequest;
@@ -71,7 +72,7 @@ public class UsuarioController {
     }
 
     @PostMapping
-    @Operation(summary = "El Jefe técnico crea una cuenta con perfil; se envía un código de activación al correo personal")
+    @Operation(summary = "El Jefe técnico crea una cuenta con perfil; se envía una clave temporal al correo personal")
     public ResponseEntity<UsuarioResponse> crear(@Valid @RequestBody CrearUsuarioRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(usuarioService.crear(request));
     }
@@ -83,7 +84,7 @@ public class UsuarioController {
     }
 
     @PatchMapping("/{id}/rol")
-    @Operation(summary = "Asigna o cambia el perfil con la contraseña del jefe técnico; si la cuenta estaba pendiente, envía el código de activación")
+    @Operation(summary = "Asigna o cambia el perfil con la contraseña del jefe técnico; si la cuenta estaba pendiente, envía una clave temporal")
     public UsuarioResponse cambiarRol(@PathVariable Long id, @Valid @RequestBody CambiarRolRequest request) {
         return usuarioService.cambiarRol(id, request.rol(), request.jefeId(), request.contrasena());
     }
@@ -95,10 +96,16 @@ public class UsuarioController {
     }
 
     @PutMapping("/{id}/contrasena")
-    @Operation(summary = "Cambia la contraseña con la sesión iniciada")
+    @Operation(summary = "Cambia la contraseña con la sesión iniciada; es obligatorio en el primer inicio de sesión con la clave temporal")
     public ResponseEntity<Void> cambiarContrasena(@PathVariable Long id,
             @Valid @RequestBody CambiarContrasenaRequest request) {
         usuarioService.cambiarContrasena(id, request.actual(), request.nueva());
         return ResponseEntity.noContent().build();
+    }
+
+    @PutMapping("/{id}/pregunta")
+    @Operation(summary = "Cambia la pregunta y la respuesta de seguridad confirmando con la contraseña actual")
+    public UsuarioResponse cambiarPregunta(@PathVariable Long id, @Valid @RequestBody CambiarPreguntaRequest request) {
+        return usuarioService.cambiarPregunta(id, request.contrasena(), request.pregunta(), request.respuesta());
     }
 }

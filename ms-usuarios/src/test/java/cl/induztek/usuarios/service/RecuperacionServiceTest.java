@@ -58,7 +58,7 @@ class RecuperacionServiceTest {
     void preparar() {
         LimiteIntentos limiteIntentos = new LimiteIntentos(reloj);
         codigoService = new CodigoService(codigoRepository, hashService, correoService, reloj);
-        UsuarioService usuarioService = new UsuarioService(usuarioRepository, hashService, codigoService,
+        UsuarioService usuarioService = new UsuarioService(usuarioRepository, hashService, correoService,
                 new GeneradorCorreo(usuarioRepository, "induztek.ejemplo"), limiteIntentos);
         recuperacionService = new RecuperacionService(usuarioRepository, codigoRepository, hashService,
                 codigoService, usuarioService, limiteIntentos, reloj);
@@ -185,17 +185,8 @@ class RecuperacionServiceTest {
     }
 
     @Test
-    void elCodigoDeActivacionVaAlCorreoPersonalConElCorreoDeAccesoYDura24Horas() {
-        codigoService.enviarActivacion(matias);
-
-        verify(correoService).enviarCodigoActivacion(eq(PERSONAL), eq("Matías"), eq(CORREO), anyString());
-        ArgumentCaptor<CodigoRecuperacion> guardado = ArgumentCaptor.forClass(CodigoRecuperacion.class);
-        verify(codigoRepository).save(guardado.capture());
-        assertThat(guardado.getValue().getExpiraEn()).isEqualTo(LocalDateTime.of(2026, 11, 24, 12, 0));
-    }
-
-    @Test
     void codigoCorrectoYVigenteRestableceLaContrasenaYQuedaUsado() {
+        matias.setDebeCambiarContrasena(true);
         CodigoRecuperacion registro = codigo("482913", LocalDateTime.of(2026, 11, 23, 12, 5), 0);
         when(usuarioRepository.findByCorreoIgnoreCase(CORREO)).thenReturn(Optional.of(matias));
         when(codigoRepository.findFirstByUsuarioAndUsadoFalseOrderByIdDesc(matias)).thenReturn(Optional.of(registro));
@@ -205,6 +196,7 @@ class RecuperacionServiceTest {
 
         assertThat(registro.isUsado()).isTrue();
         assertThat(hashService.coincide("nueva123", matias.getPasswordSal(), matias.getPasswordHash())).isTrue();
+        assertThat(matias.isDebeCambiarContrasena()).isFalse();
     }
 
     @Test
